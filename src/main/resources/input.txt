@@ -1,0 +1,2 @@
+"payment5,1000,Paying off: invoiceC",
+ ["invoiceA,2024-01-01,100", "invoiceB,2024-02-01,200", "invoiceC,2023-01-30,1000"]
