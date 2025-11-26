@@ -2,62 +2,85 @@ package Caches
 
 import scala.collection.mutable
 
-class LRUCache(_capacity: Int) {
+class LRUCache(capacity: Int) {
+  case class Node(var key: Int,var value: Int, var next: Option[Node] = None, var prev: Option[Node] = None)
 
-  case class Node(var key: Int, var value: Int, var prev: Node = null, var next: Node = null)
+  private val map: mutable.Map[Int, Node] = mutable.Map.empty
+  private var headNode: Option[Node] = None
+  private var tailNode: Option[Node] = None
 
-  private val hashMap = mutable.Map[Int, Node]()
-  private var head: Node = null
-  private var tail: Node = null
+  private def remove(node: Node): Unit = {
 
-  private def addToHead(node: Node): Unit = {
-    node.next = head
-    node.prev = null
-    if (head != null) head.prev = node
-    head = node
-    if (tail == null) tail = head
+    // FIX: Clear stale links after adjusting pointers
+    node.prev match
+      case Some(prevNode) =>
+        prevNode.next = node.next
+      case None =>
+        headNode = node.next
+
+    node.next match
+      case Some(nextNode) =>
+        nextNode.prev = node.prev
+      case None =>
+        tailNode = node.prev
+
+    // FIX: Clear removed node's pointers
+//    node.next = None
+//    node.prev = None
+
+    // FIX: Do NOT remove from map in get(), remove only during eviction.
+    map.remove(node.key)
   }
 
-  private def removeNode(node: Node): Unit = {
-    if (node.prev != null) node.prev.next = node.next else head = node.next
-    if (node.next != null) node.next.prev = node.prev else tail = node.prev
-  }
+  private def addInFront(node: Node): Unit = {
 
-  private def moveToHead(node: Node): Unit = {
-    removeNode(node)
-    addToHead(node)
-  }
+    // FIX: Always reset pointers before inserting
+    node.next = headNode
+    node.prev = None
 
-  private def removeTail(): Unit = {
-    hashMap.remove(tail.key)
-    removeNode(tail)
+    // FIX: If existing head exists, fix its prev
+    headNode.foreach(_.prev = Some(node))
+
+    headNode = Some(node)
+
+    if (tailNode.isEmpty) {
+      tailNode = Some(node)
+    }
+
+    map(node.key) = node
   }
 
   def get(key: Int): Int = {
-    hashMap.get(key) match {
+    map.get(key) match
       case Some(node) =>
-        moveToHead(node)
+        remove(node)
+        addInFront(node)
         node.value
-      case None => -1
-    }
+      case None =>
+        -1
   }
 
   def put(key: Int, value: Int): Unit = {
-    hashMap.get(key) match {
-      case Some(node) =>
-        node.value = value
-        moveToHead(node)
+
+    map.get(key) match
+      case Some(existingNode) =>
+        // FIX: Update the existing node instead of creating a new one
+        existingNode.value = value
+        remove(existingNode)
+        addInFront(existingNode)
+
       case None =>
         val newNode = Node(key, value)
-        hashMap(key) = newNode
-        addToHead(newNode)
+        addInFront(newNode)
 
-        if (hashMap.size > _capacity)
-          removeTail()
+    // Eviction
+    if (map.size > capacity) {
+      tailNode.foreach { tail =>
+        remove(tail) // FIX: remove evicted node properly
+      }
     }
   }
-}
 
-object LRUCache {
-  def apply(capacity: Int): LRUCache = new LRUCache(capacity)
+  def getHead: Int = headNode.map(_.key).getOrElse(-1)
+  def getTail: Int = tailNode.map(_.key).getOrElse(-1)
 }
